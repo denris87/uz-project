@@ -278,10 +278,10 @@ trains:
     periodicityText: "з 1/11/2026 щоденно, курсує зі змінами з 6/12/2026"
     changes:
       - "Востаннє о 21:30 — 5 грудня. З 6 грудня — о 19:55."
-    until: "2026-12-05"
+    until: "2026-12-06"
     schedule:
       - from: "2026-11-01"
-        to: "2026-12-05"
+        to: "2026-12-06"
         parity: "everyday"
     specificDates: []
     exceptions: []
