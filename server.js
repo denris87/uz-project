@@ -105,12 +105,26 @@ function shiftDate(dateStr, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// Дата з полів from / until / badgeUntil у вигляді "YYYY-MM-DD" (порожньо, якщо поля немає
+// або дату не вдалося розібрати). Приймає "2026-12-06" і "06.12.2026"; дату без лапок
+// js-yaml читає як об'єкт Date — її теж приймаємо.
+function dateField(value) {
+  if (value instanceof Date) return isNaN(value) ? "" : value.toISOString().slice(0, 10);
+  const s = value == null ? "" : String(value).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return "";
+}
+
 // Об'єднує поїзди з однаковим часом відправлення з Вільногірська в одну картку.
 // Кожен поїзд групи зберігається у variants — фронтенд показує їх окремо в шторці.
+// Старий і новий розклад (різні from / until) не змішуються, навіть якщо час збігся.
 function mergeSameTime(trains) {
   const groups = new Map();
   for (const t of trains) {
-    const key = t.time || `__${groups.size}`;
+    const key = t.time ? `${t.time}|${t.from}|${t.until}` : `__${groups.size}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(t);
   }
@@ -159,7 +173,13 @@ app.get("/schedule", (req, res) => {
   const data = loadSchedule();
   const trains = data.trains || [];
 
-  const result = trains.map(train => {
+  // Старий розклад: після останнього дня (until, дата на Вільногірську) поїзда в списку вже немає
+  const actualTrains = trains.filter(train => {
+    const until = dateField(train.until);
+    return !until || todayStr <= until;
+  });
+
+  const result = actualTrains.map(train => {
     const trainMinutes = parseTimeToMinutes(train.time);
     const hasValidTime = trainMinutes !== null;
     const diff = hasValidTime ? trainMinutes - currentMinutes : null;
@@ -190,7 +210,14 @@ app.get("/schedule", (req, res) => {
       // Позначка нового поїзда — фронтенд підсвічує його зеленим
       isNew: train.isNew === true,
       badgeText: train.isNew === true ? "НОВИЙ" : "",
-      badgeColor: train.isNew === true ? "green" : ""
+      badgeColor: train.isNew === true ? "green" : "",
+      // Зміна розкладу з певної дати (дати — на Вільногірську, "YYYY-MM-DD"):
+      // from — перший день нового розкладу, until — останній день старого,
+      // badge — текст зеленої плашки, badgeUntil — останній день, коли її видно
+      from: dateField(train.from),
+      until: dateField(train.until),
+      badge: train.badge == null ? "" : String(train.badge).trim(),
+      badgeUntil: dateField(train.badgeUntil)
     };
   });
 
