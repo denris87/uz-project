@@ -118,6 +118,20 @@ function dateField(value) {
   return "";
 }
 
+// Дні, коли поїзд буває у Вільногірську: від учора на два тижні вперед ("YYYY-MM-DD"). За ними сайт знає, чи їде він завтра,
+// коли наступний рейс і чи не запізнюється ще вчорашній — без розбору слів «по парних», «щоденно».
+function runDates(train, todayStr, dayOffset) {
+  const from = dateField(train.from);
+  const until = dateField(train.until);
+  const dates = [];
+  for (let n = -1; n <= 14; n++) {
+    const day = shiftDate(todayStr, n);
+    if ((from && day < from) || (until && day > until)) continue;
+    if (runsToday(train, shiftDate(day, -dayOffset))) dates.push(day);
+  }
+  return dates;
+}
+
 // Об'єднує поїзди з однаковим часом відправлення з Вільногірська в одну картку.
 // Кожен поїзд групи зберігається у variants — фронтенд показує їх окремо в шторці.
 // Старий і новий розклад (різні from / until) не змішуються, навіть якщо час збігся.
@@ -145,6 +159,7 @@ function mergeSameTime(trains) {
       number: uniq(group.flatMap(t => String(t.number).split("/"))).join("/"),
       route: `${froms.join(" / ")} → ${tos.join(" / ")}`,
       runsToday: !!running,
+      runs: uniq(group.flatMap(t => t.runs)).sort(),
       status: running ? running.status : "not_running",
       stops: group[0].stops,
       periodicityText: group
@@ -196,6 +211,7 @@ app.get("/schedule", (req, res) => {
       route: train.route,
       time: train.time || "",
       runsToday: isRunning,
+      runs: hasValidTime ? runDates(train, todayStr, dayOffset) : [],
       minutesLeft: diff,
       status: !isRunning
         ? "not_running"
